@@ -18,5 +18,9 @@
       <default>1.0</default>
       <summary>Playback volume</summary>
     </key>
+    <key name="queue" type="as">
+      <default>[]</default>
+      <summary>Queued song URIs, restored on startup</summary>
+    </key>
   </schema>
 </schemalist>

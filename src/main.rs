@@ -22,8 +22,19 @@ fn main() -> glib::ExitCode {
         .build();
 
     // One queue for the lifetime of the app, shared by the window UI and the
-    // file-manager open path.
+    // file-manager open path. Contents persist across restarts.
     let queue = Rc::new(Queue::new());
+    app.connect_startup(clone!(
+        #[strong]
+        queue,
+        move |_| {
+            // Settings need the schema, which is only guaranteed once the
+            // app is running (not at process start in tests).
+            let settings = gio::Settings::new(APP_ID);
+            queue.restore_from(&settings);
+            queue.persist_to(&settings);
+        }
+    ));
 
     app.connect_activate(clone!(
         #[strong]

@@ -74,6 +74,32 @@ impl Queue {
             self.add_file(&file);
         }
     }
+
+    /// Re-enqueue the songs saved in the settings' `queue` key. Files that
+    /// disappeared since last run are logged and skipped by `add_file`.
+    pub fn restore_from(&self, settings: &gio::Settings) {
+        for uri in settings.strv("queue") {
+            if let Some(path) = gio::File::for_uri(&uri).path() {
+                self.add_file(&path);
+            }
+        }
+    }
+
+    /// Save the queue's URIs into the settings' `queue` key on every change.
+    /// Call after [`Self::restore_from`] so restoring doesn't rewrite the key
+    /// mid-flight.
+    pub fn persist_to(&self, settings: &gio::Settings) {
+        let settings = settings.clone();
+        self.store.connect_items_changed(move |store, _, _, _| {
+            let uris: Vec<String> = (0..store.n_items())
+                .filter_map(|index| store.item(index).and_downcast::<Song>())
+                .map(|song| song.uri())
+                .collect();
+            if let Err(error) = settings.set_strv("queue", uris) {
+                glib::g_warning!("konayuki", "could not save the queue: {error}");
+            }
+        });
+    }
 }
 
 /// Walk `path` recursively and return audio files sorted by path, so album
@@ -217,6 +243,30 @@ mod tests {
         assert_eq!(queue.song_at(1).unwrap().title(), "b-side");
 
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn queue_persists_and_restores_through_gsettings() {
+        let path = scratch_file("persisted.wav");
+        std::fs::write(&path, minimal_wav()).unwrap();
+
+        // Needs GSETTINGS_SCHEMA_DIR from the devShell hook.
+        let settings = gio::Settings::new(crate::APP_ID);
+
+        let queue = Queue::new();
+        queue.persist_to(&settings);
+        queue.add_file(&path);
+        let saved = settings.strv("queue");
+        assert_eq!(saved.len(), 1);
+        assert!(saved[0].starts_with("file://"));
+
+        let restored = Queue::new();
+        restored.restore_from(&settings);
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored.song_at(0).unwrap().title(), "persisted");
+
+        settings.set_strv("queue", Vec::<String>::new()).unwrap();
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]
