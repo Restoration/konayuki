@@ -129,6 +129,7 @@ pub fn build_window(app: &adw::Application, queue: &Rc<Queue>) -> adw::Applicati
 
     add_actions(app, &window, &queue, &controller);
     bind_window_state(&window);
+    crate::player::mpris::setup(&controller);
 
     window
 }

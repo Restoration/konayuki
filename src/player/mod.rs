@@ -7,6 +7,7 @@
 // TODO: remove once the Phase 1 UI task wires the player into the window.
 #![allow(dead_code)]
 
+pub mod mpris;
 mod state;
 
 pub use state::PlayerState;
