@@ -11,7 +11,10 @@ mod state;
 
 pub use state::PlayerState;
 
+use gtk::gio::prelude::*;
 use gtk::glib::{self, clone};
+
+use crate::APP_ID;
 
 /// Thin wrapper around GStreamer's high-level playback API.
 pub struct Player {
@@ -25,12 +28,19 @@ impl Player {
     /// Create the player. Initializes GStreamer on first use.
     ///
     /// Must be called from the main thread with a running main loop, since
-    /// bus messages are dispatched through the default main context.
+    /// bus messages are dispatched through the default main context. The
+    /// GSettings schema must be installed (the devShell hook handles this
+    /// for `cargo run`/`cargo test`).
     pub fn new() -> Self {
         gst::init().expect("failed to initialize GStreamer");
 
         let play = gst_play::Play::new(None::<gst_play::PlayVideoRenderer>);
         let state = PlayerState::new();
+
+        // Volume persists across sessions; the binding is bidirectional so a
+        // future volume control writes back through the same property.
+        let settings = gtk::gio::Settings::new(APP_ID);
+        settings.bind("volume", &play, "volume").build();
 
         let bus_watch = play
             .message_bus()
@@ -85,6 +95,16 @@ impl Player {
         self.play.seek(gst::ClockTime::from_nseconds(position));
     }
 
+    /// Linear playback volume, 0.0–1.0. Persisted via GSettings.
+    pub fn volume(&self) -> f64 {
+        self.play.volume()
+    }
+
+    /// Set the linear playback volume, 0.0–1.0.
+    pub fn set_volume(&self, volume: f64) {
+        self.play.set_volume(volume);
+    }
+
     /// Forward a parsed bus message into the observable state.
     // End-of-stream and error messages are handled by follow-up tasks.
     fn on_message(state: &PlayerState, message: gst_play::PlayMessage) {
@@ -122,5 +142,26 @@ impl Player {
 impl Default for Player {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn volume_round_trips_through_gsettings() {
+        // Needs GSETTINGS_SCHEMA_DIR from the devShell hook; uses the memory
+        // backend when no dconf service is around.
+        let player = Player::new();
+        let settings = gtk::gio::Settings::new(APP_ID);
+
+        settings.set_double("volume", 0.25).unwrap();
+        while glib::MainContext::default().iteration(false) {}
+        assert!((player.volume() - 0.25).abs() < 1e-9);
+
+        player.set_volume(0.75);
+        while glib::MainContext::default().iteration(false) {}
+        assert!((settings.double("volume") - 0.75).abs() < 1e-9);
     }
 }
