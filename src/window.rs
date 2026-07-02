@@ -22,9 +22,52 @@ pub fn build_window(app: &adw::Application, queue: &Rc<Queue>) -> adw::Applicati
     header.pack_start(&open_files);
     header.pack_start(&open_folder);
 
+    // Empty state until something is queued, then the queue list.
+    let open_from_empty = gtk::Button::builder()
+        .label("Open Files…")
+        .halign(gtk::Align::Center)
+        .css_classes(["suggested-action", "pill"])
+        .build();
+    let status = adw::StatusPage::builder()
+        .icon_name("audio-x-generic-symbolic")
+        .title("Konayuki")
+        .description("Open a file or folder to start playing")
+        .child(&open_from_empty)
+        .build();
+
+    let stack = gtk::Stack::builder()
+        .transition_type(gtk::StackTransitionType::Crossfade)
+        .build();
+    stack.add_named(&status, Some("empty"));
+    stack.add_named(&ui::queue_list(&queue, &controller), Some("queue"));
+
+    queue.model().connect_items_changed(clone!(
+        #[weak]
+        stack,
+        move |model, _, _, _| {
+            let page = if model.n_items() == 0 {
+                "empty"
+            } else {
+                "queue"
+            };
+            stack.set_visible_child_name(page);
+        }
+    ));
+
+    // Playback errors surface as toasts.
+    let toast_overlay = adw::ToastOverlay::new();
+    toast_overlay.set_child(Some(&stack));
+    controller.state().connect_error(clone!(
+        #[weak]
+        toast_overlay,
+        move |_, message| {
+            toast_overlay.add_toast(adw::Toast::new(message));
+        }
+    ));
+
     let toolbar_view = adw::ToolbarView::new();
     toolbar_view.add_top_bar(&header);
-    toolbar_view.set_content(Some(&ui::queue_list(&queue, &controller)));
+    toolbar_view.set_content(Some(&toast_overlay));
     toolbar_view.add_bottom_bar(&ui::player_bar(&controller));
 
     let window = adw::ApplicationWindow::builder()
@@ -50,6 +93,13 @@ pub fn build_window(app: &adw::Application, queue: &Rc<Queue>) -> adw::Applicati
         #[strong]
         queue,
         move |_| open_folder_dialog(&window, &queue)
+    ));
+    open_from_empty.connect_clicked(clone!(
+        #[weak]
+        window,
+        #[strong]
+        queue,
+        move |_| open_files_dialog(&window, &queue)
     ));
 
     bind_window_state(&window);

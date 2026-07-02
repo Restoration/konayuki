@@ -70,11 +70,26 @@ pub fn player_bar(controller: &Rc<PlayerController>) -> gtk::Box {
         move |_| controller.next()
     ));
 
-    // Seek scale in nanoseconds, following PlayerState. Position updates
-    // land ~4x/second, so a seek is briefly overwritten and then corrected;
-    // good enough until the Phase 2 polish pass.
+    // Seek scale in nanoseconds, following PlayerState except while the user
+    // drags the slider.
     let seek = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 1.0);
     seek.set_hexpand(true);
+
+    let dragging = Rc::new(std::cell::Cell::new(false));
+    // Observe drags without claiming them, so the scale keeps working.
+    let drag_watch = gtk::GestureDrag::new();
+    drag_watch.set_propagation_phase(gtk::PropagationPhase::Capture);
+    drag_watch.connect_drag_begin(clone!(
+        #[strong]
+        dragging,
+        move |_, _, _| dragging.set(true)
+    ));
+    drag_watch.connect_drag_end(clone!(
+        #[strong]
+        dragging,
+        move |_, _, _| dragging.set(false)
+    ));
+    seek.add_controller(drag_watch);
     controller.state().connect_duration_notify(clone!(
         #[weak]
         seek,
@@ -86,8 +101,12 @@ pub fn player_bar(controller: &Rc<PlayerController>) -> gtk::Box {
     controller.state().connect_position_notify(clone!(
         #[weak]
         seek,
+        #[strong]
+        dragging,
         move |state| {
-            seek.set_value(state.position() as f64);
+            if !dragging.get() {
+                seek.set_value(state.position() as f64);
+            }
         }
     ));
     seek.connect_change_value(clone!(
