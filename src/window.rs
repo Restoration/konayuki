@@ -129,6 +129,7 @@ pub fn build_window(app: &adw::Application, queue: &Rc<Queue>) -> adw::Applicati
 
     add_actions(app, &window, &queue, &controller);
     bind_window_state(&window);
+    bind_gradient_background(&window, &controller);
     crate::player::mpris::setup(&controller);
 
     window
@@ -237,6 +238,31 @@ fn open_folder_dialog(window: &adw::ApplicationWindow, queue: &Rc<Queue>) {
             }
         ),
     );
+}
+
+/// Tint the window with a gradient from the current cover art, Amberol
+/// style. Cleared when nothing plays or the song has no usable art.
+fn bind_gradient_background(window: &adw::ApplicationWindow, controller: &Rc<PlayerController>) {
+    window.set_widget_name("konayuki-window");
+
+    let provider = gtk::CssProvider::new();
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+
+    controller.connect_song_changed(move |song| {
+        let css = song
+            .and_then(|song| song.cover_art())
+            .and_then(|bytes| gtk::gdk::Texture::from_bytes(&bytes).ok())
+            .map(|texture| ui::background_css(&texture))
+            .unwrap_or_default();
+        provider.load_from_string(&css);
+    });
 }
 
 /// Persist and restore window size and maximized state via GSettings.
