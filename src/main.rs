@@ -1,5 +1,7 @@
+mod controller;
 mod player;
 mod queue;
+mod ui;
 mod window;
 
 use std::rc::Rc;

@@ -4,11 +4,14 @@ use adw::prelude::*;
 use gtk::glib::{self, clone};
 use gtk::{gio, FileDialog};
 
+use crate::controller::PlayerController;
 use crate::queue::Queue;
+use crate::ui;
 use crate::APP_ID;
 
 pub fn build_window(app: &adw::Application, queue: &Rc<Queue>) -> adw::ApplicationWindow {
     let queue = queue.clone();
+    let controller = PlayerController::new(queue.clone());
 
     let open_files = gtk::Button::from_icon_name("document-open-symbolic");
     open_files.set_tooltip_text(Some("Open Files…"));
@@ -19,25 +22,10 @@ pub fn build_window(app: &adw::Application, queue: &Rc<Queue>) -> adw::Applicati
     header.pack_start(&open_files);
     header.pack_start(&open_folder);
 
-    // Placeholder; replaced by the queue ListView in Phase 1
-    let status = adw::StatusPage::builder()
-        .icon_name("audio-x-generic-symbolic")
-        .title("Konayuki")
-        .description("Open a file or folder to start playing")
-        .build();
-
-    // Make additions visible until the ListView lands.
-    queue.model().connect_items_changed(clone!(
-        #[weak]
-        status,
-        move |model, _, _, _| {
-            status.set_description(Some(&format!("{} songs queued", model.n_items())));
-        }
-    ));
-
     let toolbar_view = adw::ToolbarView::new();
     toolbar_view.add_top_bar(&header);
-    toolbar_view.set_content(Some(&status));
+    toolbar_view.set_content(Some(&ui::queue_list(&queue, &controller)));
+    toolbar_view.add_bottom_bar(&ui::player_bar(&controller));
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
