@@ -57,6 +57,31 @@ pub fn build_window(app: &adw::Application, queue: &Rc<Queue>) -> adw::Applicati
     // Playback errors surface as toasts.
     let toast_overlay = adw::ToastOverlay::new();
     toast_overlay.set_child(Some(&stack));
+
+    // Drop audio files (or folders) anywhere on the window to enqueue them.
+    let drop_target = gtk::DropTarget::new(
+        gtk::gdk::FileList::static_type(),
+        gtk::gdk::DragAction::COPY,
+    );
+    drop_target.connect_drop(clone!(
+        #[strong]
+        queue,
+        move |_, value, _, _| {
+            let Ok(files) = value.get::<gtk::gdk::FileList>() else {
+                return false;
+            };
+            for file in files.files() {
+                let Some(path) = file.path() else { continue };
+                if path.is_dir() {
+                    queue.add_folder(&path);
+                } else {
+                    queue.add_file(&path);
+                }
+            }
+            true
+        }
+    ));
+    toast_overlay.add_controller(drop_target);
     controller.state().connect_error(clone!(
         #[weak]
         toast_overlay,
