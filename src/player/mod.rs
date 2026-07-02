@@ -103,6 +103,17 @@ impl Player {
             PlayMessage::EndOfStream(_) => {
                 state.emit_end_of_stream();
             }
+            PlayMessage::Error(error) => {
+                // GstPlay already stops playback; a StateChanged(Stopped)
+                // message follows and resets `playing`.
+                let error = error.error();
+                glib::g_warning!("konayuki", "playback error: {error}");
+                state.emit_error(&error.to_string());
+            }
+            PlayMessage::Warning(warning) => {
+                let warning = warning.error();
+                glib::g_warning!("konayuki", "playback warning: {warning}");
+            }
             _ => {}
         }
     }

@@ -35,6 +35,11 @@ mod imp {
                     // The current track finished playing; consumers advance
                     // the queue in response.
                     Signal::builder("end-of-stream").build(),
+                    // Playback failed (broken file, unsupported format, ...).
+                    // Carries a human-readable message for the UI to show.
+                    Signal::builder("error")
+                        .param_types([str::static_type()])
+                        .build(),
                 ]
             })
         }
@@ -74,6 +79,26 @@ impl PlayerState {
             None
         })
     }
+
+    /// Emit `error` with a human-readable message. Called by the player side.
+    pub(crate) fn emit_error(&self, message: &str) {
+        self.emit_by_name::<()>("error", &[&message]);
+    }
+
+    /// Run `handler` when playback fails; the argument is a displayable
+    /// error message.
+    pub fn connect_error<F: Fn(&Self, &str) + 'static>(&self, handler: F) -> glib::SignalHandlerId {
+        self.connect_local("error", false, move |values| {
+            let state = values[0]
+                .get::<PlayerState>()
+                .expect("error emitted with a non-PlayerState source");
+            let message = values[1]
+                .get::<&str>()
+                .expect("error emitted without a message argument");
+            handler(&state, message);
+            None
+        })
+    }
 }
 
 impl Default for PlayerState {
@@ -99,5 +124,17 @@ mod tests {
 
         state.emit_end_of_stream();
         assert_eq!(received.get(), 1);
+    }
+
+    #[test]
+    fn error_signal_carries_the_message() {
+        let state = PlayerState::new();
+        let received = Rc::new(std::cell::RefCell::new(String::new()));
+
+        let sink = received.clone();
+        state.connect_error(move |_, message| sink.borrow_mut().push_str(message));
+
+        state.emit_error("could not decode stream");
+        assert_eq!(received.borrow().as_str(), "could not decode stream");
     }
 }
