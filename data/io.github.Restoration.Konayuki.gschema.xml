@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="konayuki">
+  <schema id="io.github.Restoration.Konayuki" path="/io/github/Restoration/Konayuki/">
+    <key name="window-width" type="i">
+      <default>480</default>
+      <summary>Window width</summary>
+    </key>
+    <key name="window-height" type="i">
+      <default>640</default>
+      <summary>Window height</summary>
+    </key>
+    <key name="window-maximized" type="b">
+      <default>false</default>
+      <summary>Window maximized state</summary>
+    </key>
+    <key name="volume" type="d">
+      <range min="0.0" max="1.0"/>
+      <default>1.0</default>
+      <summary>Playback volume</summary>
+    </key>
+  </schema>
+</schemalist>

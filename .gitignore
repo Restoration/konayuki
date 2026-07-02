@@ -1,0 +1,10 @@
+.DS_Store
+
+/target
+/result
+/.schemas
+/.direnv
+
+# Local loop-dev state and personal planning docs (not part of the repo)
+/.loop
+/20260702_konayuki_implementation_plan.md
