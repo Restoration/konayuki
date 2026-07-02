@@ -63,6 +63,17 @@
               -t $out/share/icons/hicolor/symbolic/apps
           '';
 
+          # cargo test runs in the sandbox, which has neither the compiled
+          # GSettings schema nor a GStreamer plugin registry — provide both.
+          preCheck = ''
+            export HOME="$TMPDIR"
+            export GSETTINGS_SCHEMA_DIR="$TMPDIR/schemas"
+            mkdir -p "$GSETTINGS_SCHEMA_DIR"
+            cp data/*.gschema.xml "$GSETTINGS_SCHEMA_DIR/"
+            glib-compile-schemas "$GSETTINGS_SCHEMA_DIR"
+            export GST_PLUGIN_SYSTEM_PATH_1_0="${pkgs.lib.makeSearchPath "lib/gstreamer-1.0" (with pkgs.gst_all_1; [ gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad ])}"
+          '';
+
           postCheck = ''
             desktop-file-validate data/io.github.Restoration.Konayuki.desktop
           '';
