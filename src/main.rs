@@ -2,9 +2,13 @@ mod player;
 mod queue;
 mod window;
 
-use adw::prelude::*;
-use gtk::{gio, glib};
+use std::rc::Rc;
 
+use adw::prelude::*;
+use gtk::gio;
+use gtk::glib::{self, clone};
+
+use crate::queue::Queue;
 use crate::window::build_window;
 
 pub const APP_ID: &str = "io.github.Restoration.Konayuki";
@@ -15,16 +19,44 @@ fn main() -> glib::ExitCode {
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
         .build();
 
-    app.connect_activate(|app| {
-        let window = build_window(app);
-        window.present();
-    });
+    // One queue for the lifetime of the app, shared by the window UI and the
+    // file-manager open path.
+    let queue = Rc::new(Queue::new());
 
-    // Invoked when launched with file arguments, e.g. `konayuki file.mp3`.
-    // Will be replaced with queue insertion in Phase 1.
-    app.connect_open(|app, _files, _hint| {
-        app.activate();
-    });
+    app.connect_activate(clone!(
+        #[strong]
+        queue,
+        move |app| {
+            present_window(app, &queue);
+        }
+    ));
+
+    // Invoked when launched with file arguments, e.g. `konayuki file.mp3`,
+    // or when a file manager opens audio files with us.
+    app.connect_open(clone!(
+        #[strong]
+        queue,
+        move |app, files, _hint| {
+            present_window(app, &queue);
+            for file in files {
+                let Some(path) = file.path() else { continue };
+                if path.is_dir() {
+                    queue.add_folder(&path);
+                } else {
+                    queue.add_file(&path);
+                }
+            }
+        }
+    ));
 
     app.run()
+}
+
+/// Present the existing window, building it on first use — `open` must not
+/// spawn a second window when one is already up.
+fn present_window(app: &adw::Application, queue: &Rc<Queue>) {
+    match app.active_window() {
+        Some(window) => window.present(),
+        None => build_window(app, queue).present(),
+    }
 }

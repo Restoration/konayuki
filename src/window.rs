@@ -7,8 +7,8 @@ use gtk::{gio, FileDialog};
 use crate::queue::Queue;
 use crate::APP_ID;
 
-pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
-    let queue = Rc::new(Queue::new());
+pub fn build_window(app: &adw::Application, queue: &Rc<Queue>) -> adw::ApplicationWindow {
+    let queue = queue.clone();
 
     let open_files = gtk::Button::from_icon_name("document-open-symbolic");
     open_files.set_tooltip_text(Some("Open Files…"));
