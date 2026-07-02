@@ -1,4 +1,5 @@
 mod player;
+mod queue;
 mod window;
 
 use adw::prelude::*;

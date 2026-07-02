@@ -1,0 +1,147 @@
+//! Play queue.
+//!
+//! [`Queue`] is a thin façade over a [`gio::ListStore`] of [`Song`]s, so the
+//! same model can back the UI's `ListView` directly.
+
+// TODO: remove once the Phase 1 UI task wires the queue into the window.
+#![allow(dead_code)]
+
+mod song;
+
+pub use song::Song;
+
+use gtk::gio;
+use gtk::prelude::*;
+
+/// FIFO queue of songs backing both playback order and the queue list UI.
+pub struct Queue {
+    store: gio::ListStore,
+}
+
+impl Queue {
+    pub fn new() -> Self {
+        Self {
+            store: gio::ListStore::new::<Song>(),
+        }
+    }
+
+    /// The underlying list model, for binding to a `ListView`.
+    pub fn model(&self) -> &gio::ListStore {
+        &self.store
+    }
+
+    pub fn append(&self, song: &Song) {
+        self.store.append(song);
+    }
+
+    pub fn len(&self) -> u32 {
+        self.store.n_items()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn song_at(&self, index: u32) -> Option<Song> {
+        self.store.item(index).and_downcast::<Song>()
+    }
+
+    pub fn clear(&self) {
+        self.store.remove_all();
+    }
+}
+
+impl Default for Queue {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use lofty::config::WriteOptions;
+    use lofty::tag::{Accessor, Tag, TagExt, TagType};
+
+    use super::*;
+
+    /// Smallest valid PCM WAV: 44-byte header plus 8 bytes of silence.
+    fn minimal_wav() -> Vec<u8> {
+        let mut v = Vec::new();
+        v.extend_from_slice(b"RIFF");
+        v.extend_from_slice(&44u32.to_le_bytes());
+        v.extend_from_slice(b"WAVE");
+        v.extend_from_slice(b"fmt ");
+        v.extend_from_slice(&16u32.to_le_bytes());
+        v.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        v.extend_from_slice(&1u16.to_le_bytes()); // mono
+        v.extend_from_slice(&44100u32.to_le_bytes()); // sample rate
+        v.extend_from_slice(&(44100u32 * 2).to_le_bytes()); // byte rate
+        v.extend_from_slice(&2u16.to_le_bytes()); // block align
+        v.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
+        v.extend_from_slice(b"data");
+        v.extend_from_slice(&8u32.to_le_bytes());
+        v.extend_from_slice(&[0u8; 8]);
+        v
+    }
+
+    fn scratch_file(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("konayuki-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join(name)
+    }
+
+    #[test]
+    fn song_reads_tags_from_a_wav_file() {
+        let path = scratch_file("tagged.wav");
+        std::fs::write(&path, minimal_wav()).unwrap();
+
+        let mut tag = Tag::new(TagType::Id3v2);
+        tag.set_title("Powder Snow".to_string());
+        tag.set_artist("Test Artist".to_string());
+        tag.set_album("Test Album".to_string());
+        tag.save_to_path(&path, WriteOptions::default()).unwrap();
+
+        let song = Song::from_file(&path).unwrap();
+        assert_eq!(song.title(), "Powder Snow");
+        assert_eq!(song.artist(), "Test Artist");
+        assert_eq!(song.album(), "Test Album");
+        assert!(song.uri().starts_with("file://"));
+        assert!(song.cover_art().is_none());
+
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn song_title_falls_back_to_file_stem() {
+        let path = scratch_file("untitled-track.wav");
+        std::fs::write(&path, minimal_wav()).unwrap();
+
+        let song = Song::from_file(&path).unwrap();
+        assert_eq!(song.title(), "untitled-track");
+        assert_eq!(song.artist(), "");
+
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn queue_appends_and_reads_back_in_order() {
+        let path = scratch_file("queued.wav");
+        std::fs::write(&path, minimal_wav()).unwrap();
+
+        let queue = Queue::new();
+        assert!(queue.is_empty());
+
+        queue.append(&Song::from_file(&path).unwrap());
+        queue.append(&Song::from_file(&path).unwrap());
+        assert_eq!(queue.len(), 2);
+        assert_eq!(queue.song_at(0).unwrap().title(), "queued");
+        assert!(queue.song_at(2).is_none());
+
+        queue.clear();
+        assert!(queue.is_empty());
+
+        std::fs::remove_file(&path).unwrap();
+    }
+}
