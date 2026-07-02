@@ -127,9 +127,62 @@ pub fn build_window(app: &adw::Application, queue: &Rc<Queue>) -> adw::Applicati
         move |_| open_files_dialog(&window, &queue)
     ));
 
+    add_actions(app, &window, &queue, &controller);
     bind_window_state(&window);
 
     window
+}
+
+/// Window actions and their keyboard shortcuts (documented in the README).
+fn add_actions(
+    app: &adw::Application,
+    window: &adw::ApplicationWindow,
+    queue: &Rc<Queue>,
+    controller: &Rc<PlayerController>,
+) {
+    let play_pause = gio::ActionEntry::builder("play-pause")
+        .activate(clone!(
+            #[strong(rename_to = controller)]
+            controller,
+            move |_: &adw::ApplicationWindow, _, _| controller.toggle_play_pause()
+        ))
+        .build();
+    let next = gio::ActionEntry::builder("next")
+        .activate(clone!(
+            #[strong(rename_to = controller)]
+            controller,
+            move |_: &adw::ApplicationWindow, _, _| controller.next()
+        ))
+        .build();
+    let previous = gio::ActionEntry::builder("previous")
+        .activate(clone!(
+            #[strong(rename_to = controller)]
+            controller,
+            move |_: &adw::ApplicationWindow, _, _| controller.previous()
+        ))
+        .build();
+    let open_files = gio::ActionEntry::builder("open-files")
+        .activate(clone!(
+            #[strong(rename_to = queue)]
+            queue,
+            move |window: &adw::ApplicationWindow, _, _| open_files_dialog(window, &queue)
+        ))
+        .build();
+    let open_folder = gio::ActionEntry::builder("open-folder")
+        .activate(clone!(
+            #[strong(rename_to = queue)]
+            queue,
+            move |window: &adw::ApplicationWindow, _, _| open_folder_dialog(window, &queue)
+        ))
+        .build();
+
+    window.add_action_entries([play_pause, next, previous, open_files, open_folder]);
+
+    app.set_accels_for_action("win.play-pause", &["space"]);
+    app.set_accels_for_action("win.next", &["<primary>Right"]);
+    app.set_accels_for_action("win.previous", &["<primary>Left"]);
+    app.set_accels_for_action("win.open-files", &["<primary>o"]);
+    app.set_accels_for_action("win.open-folder", &["<primary><shift>o"]);
 }
 
 /// Let the user pick audio files and enqueue them in selection order.

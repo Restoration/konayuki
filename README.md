@@ -31,6 +31,16 @@ $ nix develop
 $ cargo run
 ```
 
+## Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| <kbd>Space</kbd> | Play / pause |
+| <kbd>Ctrl</kbd>+<kbd>→</kbd> | Next song |
+| <kbd>Ctrl</kbd>+<kbd>←</kbd> | Previous song |
+| <kbd>Ctrl</kbd>+<kbd>O</kbd> | Open files |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Open folder |
+
 ## Status
 
 Early development. Not ready for daily use yet.
