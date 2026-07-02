@@ -5,8 +5,14 @@ use gtk::prelude::*;
 
 use crate::controller::PlayerController;
 
-/// Bottom bar: current-song labels, transport buttons, and the seek scale.
+/// Bottom bar: cover art, current-song labels, transport buttons, and the
+/// seek scale.
 pub fn player_bar(controller: &Rc<PlayerController>) -> gtk::Box {
+    let cover = gtk::Image::builder()
+        .icon_name("audio-x-generic-symbolic")
+        .pixel_size(48)
+        .build();
+
     let title = gtk::Label::builder()
         .label("Not playing")
         .ellipsize(gtk::pango::EllipsizeMode::End)
@@ -22,14 +28,18 @@ pub fn player_bar(controller: &Rc<PlayerController>) -> gtk::Box {
         title,
         #[weak]
         artist,
+        #[weak]
+        cover,
         move |song| match song {
             Some(song) => {
                 title.set_text(&song.title());
                 artist.set_text(&song.artist());
+                set_cover_art(&cover, song);
             }
             None => {
                 title.set_text("Not playing");
                 artist.set_text("");
+                cover.set_icon_name(Some("audio-x-generic-symbolic"));
             }
         }
     ));
@@ -129,9 +139,17 @@ pub fn player_bar(controller: &Rc<PlayerController>) -> gtk::Box {
 
     let labels = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
+        .valign(gtk::Align::Center)
         .build();
     labels.append(&title);
     labels.append(&artist);
+
+    let now_playing = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(12)
+        .build();
+    now_playing.append(&cover);
+    now_playing.append(&labels);
 
     let bar = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -141,9 +159,32 @@ pub fn player_bar(controller: &Rc<PlayerController>) -> gtk::Box {
         .margin_start(12)
         .margin_end(12)
         .build();
-    bar.append(&labels);
+    bar.append(&now_playing);
     bar.append(&seek);
     bar.append(&buttons);
 
     bar
+}
+
+/// Show the song's embedded cover art, falling back to the generic icon when
+/// it is missing or does not decode.
+fn set_cover_art(image: &gtk::Image, song: &crate::queue::Song) {
+    let texture = song
+        .cover_art()
+        .and_then(|bytes| match gtk::gdk::Texture::from_bytes(&bytes) {
+            Ok(texture) => Some(texture),
+            Err(error) => {
+                glib::g_warning!(
+                    "konayuki",
+                    "cover art for {} not usable: {error}",
+                    song.title()
+                );
+                None
+            }
+        });
+
+    match texture {
+        Some(texture) => image.set_paintable(Some(&texture)),
+        None => image.set_icon_name(Some("audio-x-generic-symbolic")),
+    }
 }
