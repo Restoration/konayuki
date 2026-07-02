@@ -1,13 +1,27 @@
 {
   description = "Konayuki - a small and simple music player";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # For macOS dev hosts only: unstable's GTK stack is currently broken on
+    # aarch64-darwin (appstream fails to build, blocking libadwaita), so the
+    # darwin devShells pull from the darwin-gated stable branch instead.
+    nixpkgs-darwin.url = "github:NixOS/nixpkgs/nixpkgs-25.11-darwin";
+  };
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, nixpkgs-darwin }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
+      # The app targets Linux; the devShell additionally works on macOS.
+      darwinSystems = [ "aarch64-darwin" "x86_64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems
         (system: f nixpkgs.legacyPackages.${system});
+      forAllDevSystems = f: nixpkgs.lib.genAttrs (systems ++ darwinSystems)
+        (system: f (
+          if builtins.elem system darwinSystems
+          then nixpkgs-darwin.legacyPackages.${system}
+          else nixpkgs.legacyPackages.${system}
+        ));
 
       # Dependencies shared between the devShell and the package
       deps = pkgs: {
@@ -59,10 +73,16 @@
         };
       });
 
-      devShells = forAllSystems (pkgs: {
+      devShells = forAllDevSystems (pkgs:
+        let
+          # Rust toolchain always comes from unstable (MSRV tracks unstable's
+          # rustc), even where the GTK stack comes from the darwin branch.
+          rustPkgs = nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+        in
+        {
         default = pkgs.mkShell {
           inherit (deps pkgs) buildInputs;
-          nativeBuildInputs = (deps pkgs).nativeBuildInputs ++ (with pkgs; [
+          nativeBuildInputs = (deps pkgs).nativeBuildInputs ++ (with rustPkgs; [
             rustc
             cargo
             rustfmt
