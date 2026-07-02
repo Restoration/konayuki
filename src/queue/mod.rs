@@ -10,8 +10,15 @@ mod song;
 
 pub use song::Song;
 
+use std::path::Path;
+
 use gtk::gio;
+use gtk::glib;
 use gtk::prelude::*;
+
+/// File extensions considered audio when scanning folders. Matches the
+/// formats covered by the GStreamer good/bad plugin sets we ship with.
+const AUDIO_EXTENSIONS: &[&str] = &["aac", "flac", "m4a", "mp3", "oga", "ogg", "opus", "wav"];
 
 /// FIFO queue of songs backing both playback order and the queue list UI.
 pub struct Queue {
@@ -49,6 +56,53 @@ impl Queue {
     pub fn clear(&self) {
         self.store.remove_all();
     }
+
+    /// Read one file's metadata and append it. Unreadable files are logged
+    /// and skipped so one broken file never aborts a batch.
+    pub fn add_file(&self, path: &Path) {
+        match Song::from_file(path) {
+            Ok(song) => self.append(&song),
+            Err(error) => {
+                glib::g_warning!("konayuki", "skipping {}: {error}", path.display());
+            }
+        }
+    }
+
+    /// Recursively append every audio file under `path`, in name order.
+    pub fn add_folder(&self, path: &Path) {
+        for file in collect_audio_files(path) {
+            self.add_file(&file);
+        }
+    }
+}
+
+/// Walk `path` recursively and return audio files sorted by path, so album
+/// folders enqueue in a stable, expected order.
+fn collect_audio_files(path: &Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    let entries = match std::fs::read_dir(path) {
+        Ok(entries) => entries,
+        Err(error) => {
+            glib::g_warning!("konayuki", "cannot read {}: {error}", path.display());
+            return files;
+        }
+    };
+
+    for entry in entries.flatten() {
+        let entry_path = entry.path();
+        if entry_path.is_dir() {
+            files.extend(collect_audio_files(&entry_path));
+        } else if entry_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| AUDIO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+        {
+            files.push(entry_path);
+        }
+    }
+
+    files.sort();
+    files
 }
 
 impl Default for Queue {
@@ -140,6 +194,38 @@ mod tests {
         assert!(queue.song_at(2).is_none());
 
         queue.clear();
+        assert!(queue.is_empty());
+
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn add_folder_enqueues_audio_files_recursively_in_order() {
+        let root = scratch_file("folder-scan");
+        let sub = root.join("album");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(root.join("b-side.wav"), minimal_wav()).unwrap();
+        std::fs::write(sub.join("a-side.WAV"), minimal_wav()).unwrap();
+        std::fs::write(root.join("cover.txt"), b"not audio").unwrap();
+
+        let queue = Queue::new();
+        queue.add_folder(&root);
+
+        assert_eq!(queue.len(), 2);
+        // album/a-side sorts before b-side (full-path order).
+        assert_eq!(queue.song_at(0).unwrap().title(), "a-side");
+        assert_eq!(queue.song_at(1).unwrap().title(), "b-side");
+
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn add_file_skips_unreadable_input_without_panicking() {
+        let path = scratch_file("not-audio.mp3");
+        std::fs::write(&path, b"garbage").unwrap();
+
+        let queue = Queue::new();
+        queue.add_file(&path);
         assert!(queue.is_empty());
 
         std::fs::remove_file(&path).unwrap();
