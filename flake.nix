@@ -57,6 +57,10 @@
             install -Dm644 data/io.github.Restoration.Konayuki.gschema.xml \
               -t $out/share/glib-2.0/schemas
             glib-compile-schemas $out/share/glib-2.0/schemas
+            install -Dm644 data/icons/hicolor/scalable/apps/io.github.Restoration.Konayuki.svg \
+              -t $out/share/icons/hicolor/scalable/apps
+            install -Dm644 data/icons/hicolor/symbolic/apps/io.github.Restoration.Konayuki-symbolic.svg \
+              -t $out/share/icons/hicolor/symbolic/apps
           '';
 
           postCheck = ''
