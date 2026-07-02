@@ -1,3 +1,4 @@
+mod player;
 mod window;
 
 use adw::prelude::*;
