@@ -10,10 +10,9 @@ repository = "https://github.com/Restoration/konayuki"
 gtk = { version = "0.11", package = "gtk4", features = ["v4_14"] }
 adw = { version = "0.9", package = "libadwaita", features = ["v1_5"] }
 
-# To be added in Phase 1:
-# gst = { version = "0.24", package = "gstreamer" }
-# gst-play = { version = "0.24", package = "gstreamer-play" }
-# lofty = "0.24"
+gst = { version = "0.24", package = "gstreamer" }
+gst-play = { version = "0.24", package = "gstreamer-play" }
+lofty = "0.24"
 
 [profile.release]
 lto = true
