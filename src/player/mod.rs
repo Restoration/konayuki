@@ -100,6 +100,9 @@ impl Player {
             PlayMessage::DurationChanged(changed) => {
                 state.set_duration(changed.duration().map_or(0, gst::ClockTime::nseconds));
             }
+            PlayMessage::EndOfStream(_) => {
+                state.emit_end_of_stream();
+            }
             _ => {}
         }
     }

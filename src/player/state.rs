@@ -1,9 +1,10 @@
-use gtk::glib;
+use gtk::glib::{self, prelude::*};
 
 mod imp {
     use std::cell::Cell;
+    use std::sync::OnceLock;
 
-    use gtk::glib::{self, prelude::*, subclass::prelude::*, Properties};
+    use gtk::glib::{self, prelude::*, subclass::prelude::*, subclass::Signal, Properties};
 
     #[derive(Default, Properties)]
     #[properties(wrapper_type = super::PlayerState)]
@@ -26,7 +27,18 @@ mod imp {
     }
 
     #[glib::derived_properties]
-    impl ObjectImpl for PlayerState {}
+    impl ObjectImpl for PlayerState {
+        fn signals() -> &'static [Signal] {
+            static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
+            SIGNALS.get_or_init(|| {
+                vec![
+                    // The current track finished playing; consumers advance
+                    // the queue in response.
+                    Signal::builder("end-of-stream").build(),
+                ]
+            })
+        }
+    }
 }
 
 glib::wrapper! {
@@ -43,10 +55,49 @@ impl PlayerState {
     pub fn new() -> Self {
         glib::Object::new()
     }
+
+    /// Emit `end-of-stream`. Called by the player side only.
+    pub(crate) fn emit_end_of_stream(&self) {
+        self.emit_by_name::<()>("end-of-stream", &[]);
+    }
+
+    /// Run `handler` when the current track finishes playing.
+    pub fn connect_end_of_stream<F: Fn(&Self) + 'static>(
+        &self,
+        handler: F,
+    ) -> glib::SignalHandlerId {
+        self.connect_local("end-of-stream", false, move |values| {
+            let state = values[0]
+                .get::<PlayerState>()
+                .expect("end-of-stream emitted with a non-PlayerState source");
+            handler(&state);
+            None
+        })
+    }
 }
 
 impl Default for PlayerState {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use super::*;
+
+    #[test]
+    fn end_of_stream_signal_reaches_handler() {
+        let state = PlayerState::new();
+        let received = Rc::new(Cell::new(0));
+
+        let counter = received.clone();
+        state.connect_end_of_stream(move |_| counter.set(counter.get() + 1));
+
+        state.emit_end_of_stream();
+        assert_eq!(received.get(), 1);
     }
 }
