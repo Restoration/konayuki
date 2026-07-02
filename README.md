@@ -45,6 +45,13 @@ $ cargo run
 
 Early development. Not ready for daily use yet.
 
+## Acknowledgements
+
+Konayuki is heavily inspired by [Amberol](https://apps.gnome.org/Amberol/),
+Emmanuele Bassi's wonderful "plays music, and nothing else" app for GNOME —
+from the queue-only design down to the cover-art-tinted background. If you
+want a mature, polished player today, use Amberol.
+
 ## License
 
 GPL-3.0-or-later
